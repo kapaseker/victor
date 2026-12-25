@@ -245,14 +245,6 @@ impl Victor {
                         )
                     }),
             )
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .mt(px(14.))
-                    .child(text(format!("显示 {} 条任务", tasks.len()), 10., MUTED))
-                    .child(text("点击任务查看详情与日志", 10., MUTED)),
-            )
             .into_any_element()
     }
 
@@ -292,7 +284,7 @@ impl Victor {
             Status::Merging => "FFmpeg 正在合并媒体流".into(),
             Status::Queued => "下载位空闲后自动开始".into(),
             Status::Paused => "可以随时继续下载".into(),
-            Status::Failed => "网络连接中断，请重试".into(),
+            Status::Failed => task.failure.unwrap_or("下载失败，请重试").into(),
             Status::Completed => "已保存到本地收藏".into(),
             Status::Cancelled => "已停止，可以重新下载".into(),
         };
@@ -407,7 +399,7 @@ impl Victor {
         let prototype = self.model.is_prototype();
         let ready = self.parse == ParseState::Ready;
         let loading = self.parse == ParseState::Loading;
-        let mut steps = div().flex().items_center().gap(px(12.)).mb(px(24.));
+        let mut steps = div().flex().items_center().gap(px(12.)).mb(px(14.));
         for (i, label) in ["粘贴链接", "选择下载内容", "加入收藏"]
             .into_iter()
             .enumerate()
@@ -435,21 +427,13 @@ impl Victor {
         }
         let mut content = div().child(steps).child(
             panel()
-                .p(px(24.))
-                .child(section_title(
-                    "link",
-                    "视频链接",
-                    if prototype {
-                        "支持单个视频链接，先解析，再选择下载内容。"
-                    } else {
-                        "下载引擎尚未接入，暂时无法解析链接。"
-                    },
-                ))
+                .px(px(24.))
+                .py(px(16.))
                 .child(
                     div()
                         .flex()
+                        .items_center()
                         .gap(px(10.))
-                        .mt(px(20.))
                         .child(input_field("video-url", &self.url, Some("link")).flex_1())
                         .child(
                             button(
@@ -469,32 +453,14 @@ impl Victor {
                             .on_click(cx.listener(|this, _, _, cx| this.parse_link(cx))),
                         ),
                 )
-                .when(prototype, |e| {
-                    e.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .mt(px(12.))
-                            .child(text("试试看", 10., MUTED))
-                            .child(
-                                Button::new("example-url")
-                                    .accessibility_label("填入示例链接")
-                                    .cursor_pointer()
-                                    .child(text("填入示例链接", 10., ACCENT))
-                                    .on_click(cx.listener(|this, _, w, cx| {
-                                        this.url.update(cx, |s, cx| {
-                                            s.set_value("https://example.com/watch?v=demo", w, cx)
-                                        });
-                                    })),
-                            ),
-                    )
+                .when(!prototype, |e| {
+                    e.child(text("下载引擎尚未接入，暂时无法解析链接。", 11., MUTED).mt(px(12.)))
                 })
                 .when(loading, |e| {
                     e.child(
                         div()
-                            .mt(px(18.))
-                            .p(px(14.))
+                            .mt(px(12.))
+                            .p(px(12.))
                             .bg(rgb(TINT))
                             .rounded(px(7.))
                             .flex()
@@ -512,8 +478,8 @@ impl Victor {
                     |e, message| {
                         e.child(
                             div()
-                                .mt(px(18.))
-                                .p(px(14.))
+                                .mt(px(12.))
+                                .p(px(12.))
                                 .bg(rgb(0xfdf1ee))
                                 .rounded(px(7.))
                                 .flex()
@@ -526,7 +492,7 @@ impl Victor {
                 ),
         );
         if ready {
-            let mut formats = div().flex().gap(px(10.)).mt(px(18.));
+            let mut formats = div().flex().gap(px(10.)).mt(px(12.));
             for (i, quality) in Quality::ALL.into_iter().enumerate() {
                 formats = formats.child(
                     Button::new(format!("quality-{i}"))
@@ -535,7 +501,7 @@ impl Victor {
                         .items_start()
                         .line_height(relative(1.4))
                         .flex_1()
-                        .p(px(14.))
+                        .p(px(12.))
                         .border_1()
                         .border_color(rgb(if self.quality == quality {
                             ACCENT
@@ -580,8 +546,9 @@ impl Victor {
             }
             content = content.child(
                 panel()
-                    .mt(px(18.))
-                    .p(px(24.))
+                    .mt(px(12.))
+                    .px(px(24.))
+                    .py(px(16.))
                     .child(
                         div()
                             .flex()
@@ -591,11 +558,7 @@ impl Victor {
                             .child(
                                 div()
                                     .flex_1()
-                                    .child(div().flex().child(pill(
-                                        "解析成功 · 演示内容",
-                                        ACCENT,
-                                        TINT,
-                                    )))
+                                    .child(div().flex().child(pill("解析成功", ACCENT, TINT)))
                                     .child(
                                         text("山野之间，寻找生活的另一种节奏", 16., INK)
                                             .font_weight(FontWeight::SEMIBOLD)
@@ -607,13 +570,13 @@ impl Victor {
                                     ),
                             ),
                     )
-                    .child(div().h(px(1.)).bg(rgb(LINE)).my(px(22.)))
+                    .child(div().h(px(1.)).bg(rgb(LINE)).my(px(14.)))
                     .child(text("下载内容", 13., INK).font_weight(FontWeight::SEMIBOLD))
                     .child(formats)
                     .child(
                         text("保存到", 12., INK)
                             .font_weight(FontWeight::MEDIUM)
-                            .mt(px(24.)),
+                            .mt(px(16.)),
                     )
                     .child(
                         div()
@@ -652,7 +615,7 @@ impl Victor {
                     })
                     .child(
                         div()
-                            .mt(px(24.))
+                            .mt(px(16.))
                             .flex()
                             .items_center()
                             .justify_between()
@@ -671,34 +634,6 @@ impl Victor {
                                 ),
                             ),
                     ),
-            );
-        } else if prototype && !loading && self.parse == ParseState::Idle {
-            content = content.child(
-                div()
-                    .mt(px(44.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(
-                        div()
-                            .size(px(76.))
-                            .rounded(px(24.))
-                            .bg(rgb(TINT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon("film", 32., ACCENT)),
-                    )
-                    .child(
-                        text("下一份收藏，从这里开始", 18., INK)
-                            .font_weight(FontWeight::MEDIUM)
-                            .mt(px(22.)),
-                    )
-                    .child(
-                        text("解析视频后，就可以选择画质、音频和保存位置。", 12., MUTED)
-                            .mt(px(10.)),
-                    )
-                    .child(text("当前原型使用测试数据演示完整流程", 10., MUTED).mt(px(30.))),
             );
         }
         content.into_any_element()
@@ -741,7 +676,7 @@ impl Victor {
             "terminal",
             "下载引擎",
             if prototype {
-                "工具状态为演示数据，用于预览未来的运行环境。"
+                "用于解析链接、下载视频和合并媒体文件。"
             } else {
                 "尚未检测本机工具版本。"
             },
@@ -781,7 +716,7 @@ impl Victor {
                     )
                     .when(prototype, |e| {
                         e.child(text(version, 11., MUTED))
-                            .child(pill("就绪 · 模拟", ACCENT, TINT))
+                            .child(pill("就绪", ACCENT, TINT))
                     })
                     .when(!prototype, |e| e.child(pill("未接入", MUTED, BG))),
             );
@@ -877,15 +812,7 @@ impl Victor {
                     .gap(px(8.))
                     .items_center()
                     .child(icon("info", 13., MUTED))
-                    .child(text(
-                        if prototype {
-                            "Victor 0.1 · GPUI 原型 · 重启后恢复初始数据"
-                        } else {
-                            "Victor 0.1 · GPUI"
-                        },
-                        10.,
-                        MUTED,
-                    )),
+                    .child(text("Victor 0.1 · GPUI", 10., MUTED)),
             )
             .into_any_element()
     }
@@ -1024,8 +951,7 @@ impl Victor {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .mt(px(28.)),
                             )
-                            .child(logs)
-                            .child(text("模拟流程 · 未创建真实媒体文件", 10., MUTED).mt(px(18.))),
+                            .child(logs),
                     ),
             )
             .into_any_element()

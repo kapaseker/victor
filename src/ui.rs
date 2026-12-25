@@ -91,6 +91,7 @@ pub struct Victor {
     directory: Entity<InputState>,
     settings_directory: Entity<InputState>,
     search: Entity<InputState>,
+    scroll: ScrollHandle,
     parse: ParseState,
     parse_generation: u64,
     parse_source: String,
@@ -98,7 +99,6 @@ pub struct Victor {
     settings_quality: Quality,
     settings_concurrency: usize,
     folder_picker: bool,
-    demo_menu: bool,
     toast: Option<String>,
     confirm: Option<(u64, TaskAction)>,
     _ticker: Option<Task<()>>,
@@ -177,11 +177,11 @@ impl Victor {
             directory,
             settings_directory,
             search,
+            scroll: ScrollHandle::new(),
             parse: ParseState::Idle,
             parse_generation: 0,
             parse_source: String::new(),
             folder_picker: false,
-            demo_menu: false,
             toast: None,
             confirm: None,
             _ticker: ticker,
@@ -204,7 +204,6 @@ impl Victor {
         self.page = page;
         self.selected = None;
         self.folder_picker = false;
-        self.demo_menu = false;
         cx.notify();
     }
     fn parse_link(&mut self, cx: &mut Context<Self>) {
@@ -220,17 +219,20 @@ impl Victor {
         self.parse = ParseState::Loading;
         self.parse_generation += 1;
         let generation = self.parse_generation;
+        let delay = if self.model.scenario() == Some(Scenario::Parsing) {
+            4000
+        } else {
+            950
+        };
         let should_fail = self.model.scenario() == Some(Scenario::ParseError);
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(Duration::from_millis(950))
+                .timer(Duration::from_millis(delay))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.parse_generation == generation {
                     this.parse = if should_fail {
-                        ParseState::Error(
-                            "暂时无法获取视频信息。请检查链接后重试，或切换到正常演示场景。".into(),
-                        )
+                        ParseState::Error("暂时无法获取视频信息。请检查链接后重试。".into())
                     } else {
                         ParseState::Ready
                     };
@@ -256,7 +258,7 @@ impl Victor {
                 self.parse = ParseState::Idle;
                 self.url.update(cx, |s, cx| s.set_value("", window, cx));
                 self.search.update(cx, |s, cx| s.set_value("", window, cx));
-                self.toast = Some("已加入队列，模拟下载即将开始".into());
+                self.toast = Some("已加入队列，等待下载".into());
             }
             Err(e) => self.toast = Some(e.into()),
         }
@@ -270,31 +272,110 @@ impl Victor {
         }
         cx.notify();
     }
-    fn scenario(&mut self, scenario: Scenario, window: &mut Window, cx: &mut Context<Self>) {
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn set_simulation(&mut self, running: bool, cx: &mut Context<Self>) {
+        self.model.simulation = running;
+        cx.notify();
+    }
+
+    #[cfg(any(target_family = "wasm", test))]
+    pub(crate) fn scenario(
+        &mut self,
+        scenario: Scenario,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.model.is_prototype() {
             return;
         }
         self.model.reset(scenario);
+        self.scroll.set_offset(Default::default());
+        self.folder_picker = false;
+        self.toast = None;
         self.selected = None;
         self.confirm = None;
-        self.demo_menu = false;
-        self.filter = if scenario == Scenario::DownloadError {
-            Filter::Failed
-        } else {
-            Filter::All
+        use Scenario::*;
+        self.filter = match scenario {
+            DownloadError => Filter::Failed,
+            Completed | Library => Filter::Completed,
+            Queue | Paused | Merging | Finishing => Filter::Active,
+            _ => Filter::All,
         };
-        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        let query = match scenario {
+            Search => "Bilibili",
+            NoMatch => "南极科考",
+            _ => "",
+        };
+        self.search
+            .update(cx, |s, cx| s.set_value(query, window, cx));
         self.parse_generation += 1;
         self.parse = ParseState::Idle;
-        self.page = if scenario == Scenario::ParseError {
-            Page::New
-        } else {
-            Page::Tasks
-        };
-        if scenario == Scenario::ParseError {
-            self.url.update(cx, |s, cx| {
-                s.set_value("https://example.com/watch?v=demo", window, cx)
-            });
+        self.parse_source = match scenario {
+            Invalid => "example.com/video",
+            Example | Parsing | ParseError | Ready | Audio | Folder => {
+                "https://example.com/watch?v=demo"
+            }
+            _ => "",
+        }
+        .to_owned();
+        self.url.update(cx, |s, cx| {
+            s.set_value(self.parse_source.clone(), window, cx)
+        });
+        self.page = Page::Tasks;
+        match scenario {
+            New | Example | Invalid | Parsing | ParseError | Ready | Audio | Folder => {
+                self.navigate(Page::New, window, cx);
+                match scenario {
+                    Invalid | Parsing => self.parse_link(cx),
+                    ParseError => {
+                        self.parse =
+                            ParseState::Error("暂时无法获取视频信息。请检查链接后重试。".into())
+                    }
+                    Ready | Audio | Folder => {
+                        self.parse = ParseState::Ready;
+                        if scenario == Audio {
+                            self.quality = Quality::Audio;
+                        }
+                        self.folder_picker = scenario == Folder;
+                        self.scroll.scroll_to_bottom();
+                    }
+                    _ => {}
+                }
+            }
+            Preferences | Music | Parallel | MissingPath => {
+                self.navigate(Page::Settings, window, cx);
+                match scenario {
+                    Music => {
+                        self.settings_quality = Quality::Audio;
+                        self.settings_directory
+                            .update(cx, |s, cx| s.set_value("~/Music", window, cx));
+                    }
+                    Parallel => self.settings_concurrency = 4,
+                    MissingPath => {
+                        self.settings_directory
+                            .update(cx, |s, cx| s.set_value("", window, cx));
+                        self.toast = Some("默认保存目录不能为空".into());
+                    }
+                    _ => {}
+                }
+            }
+            ActiveDetail | PausedDetail | AudioDetail | DoneDetail | FailedDetail
+            | CancelConfirm | RemoveConfirm => {
+                let status = match scenario {
+                    PausedDetail => Status::Paused,
+                    AudioDetail | DoneDetail | RemoveConfirm => Status::Completed,
+                    FailedDetail => Status::Failed,
+                    _ => Status::Downloading,
+                };
+                if let Some(task) = self.model.tasks.iter().find(|t| t.status == status) {
+                    match scenario {
+                        CancelConfirm => self.confirm = Some((task.id, TaskAction::Cancel)),
+                        RemoveConfirm => self.confirm = Some((task.id, TaskAction::Remove)),
+                        _ => self.selected = Some(task.id),
+                    }
+                }
+            }
+            _ => {}
         }
         cx.notify();
     }
@@ -305,12 +386,15 @@ impl Victor {
             .iter()
             .filter(|t| t.status.active())
             .count();
-        let mut nav = div().flex().flex_col().gap(px(8.)).mt(px(38.));
-        for (page, symbol, title, subtitle) in [
-            (Page::Tasks, "grid", "下载管理", "你的媒体收藏"),
-            (Page::New, "plus", "新建下载", "从一个链接开始"),
-            (Page::Settings, "settings", "偏好设置", "让下载更合心意"),
+        let mut nav = div().flex_1().flex().flex_col().gap(px(8.)).mt(px(38.));
+        for (page, symbol, title) in [
+            (Page::Tasks, "grid", "仓库"),
+            (Page::New, "plus", "开始"),
+            (Page::Settings, "settings", "偏好"),
         ] {
+            if page == Page::Settings {
+                nav = nav.child(div().flex_1());
+            }
             let selected = self.page == page;
             nav = nav.child(
                 Button::new(format!("nav-{title}"))
@@ -327,13 +411,9 @@ impl Victor {
                     .hover(move |s| s.bg(rgb(if selected { 0xdff0e9 } else { BG })))
                     .child(icon(symbol, 19., if selected { ACCENT } else { MUTED }))
                     .child(
-                        div()
+                        text(title, 13., if selected { ACCENT } else { INK })
                             .flex_1()
-                            .child(
-                                text(title, 13., if selected { ACCENT } else { INK })
-                                    .font_weight(FontWeight::SEMIBOLD),
-                            )
-                            .child(text(subtitle, 10., MUTED).mt(px(3.))),
+                            .font_weight(FontWeight::SEMIBOLD),
                     )
                     .when(page == Page::Tasks && active > 0, |e| {
                         e.child(text(active.to_string(), 10., ACCENT))
@@ -372,67 +452,30 @@ impl Victor {
                     .child(
                         div()
                             .child(text("victor", 23., INK).font_weight(FontWeight::BOLD))
-                            .child(text("留住值得看的", 10., MUTED).mt(px(2.))),
+                            .child(text("好内容，慢慢看。", 10., MUTED).mt(px(2.))),
                     ),
             )
             .child(nav)
-            .child(div().flex_1())
-            .child(
-                div()
-                    .p(px(14.))
-                    .rounded(px(10.))
-                    .bg(rgb(BG))
-                    .child(text("好内容，慢慢看。", 12., INK).font_weight(FontWeight::SEMIBOLD))
-                    .child(
-                        text("把喜欢的视频，放进自己的收藏。", 10., MUTED)
-                            .mt(px(7.))
-                            .line_height(px(18.)),
-                    )
-                    .child(
-                        div()
-                            .mt(px(12.))
-                            .flex()
-                            .gap(px(6.))
-                            .items_center()
-                            .child(div().size(px(5.)).rounded_full().bg(rgb(ACCENT)))
-                            .child(text("本地媒体工作台", 10., ACCENT)),
-                    ),
-            )
-            .child(
-                div()
-                    .mt(px(22.))
-                    .px(px(8.))
-                    .flex()
-                    .justify_between()
-                    .child(text("VICTOR", 9., MUTED))
-                    .child(text(
-                        if self.model.is_prototype() {
-                            "0.1 · 原型"
-                        } else {
-                            "0.1"
-                        },
-                        9.,
-                        MUTED,
-                    )),
-            )
             .into_any_element()
     }
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
         let (title, subtitle) = match self.page {
-            Page::Tasks => ("下载管理", "收藏每一次发现，让好内容随时可看。"),
-            Page::New => ("新建下载", "从一个链接开始，把喜欢的内容留下来。"),
-            Page::Settings => ("偏好设置", "安排好每次下载的小细节。"),
+            Page::Tasks => ("下载管理", None),
+            Page::New => ("新建下载", None),
+            Page::Settings => ("偏好设置", Some("安排好每次下载的小细节。")),
         };
         div()
             .flex()
             .items_center()
             .justify_between()
-            .mb(px(26.))
+            .mb(px(if self.page == Page::New { 12. } else { 26. }))
             .gap(px(16.))
             .child(
                 div()
                     .child(text(title, 26., INK).font_weight(FontWeight::BOLD))
-                    .child(text(subtitle, 12., MUTED).mt(px(8.))),
+                    .when_some(subtitle, |e, subtitle| {
+                        e.child(text(subtitle, 12., MUTED).mt(px(8.)))
+                    }),
             )
             .when(self.page == Page::Tasks, |e| {
                 e.child(
@@ -440,12 +483,9 @@ impl Victor {
                         .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::New, w, cx))),
                 )
             })
-            .when(self.page != Page::Tasks, |e| {
-                e.child(text("工作台 / ".to_string() + title, 11., MUTED))
-            })
             .into_any_element()
     }
-    fn footer(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn footer(&self) -> AnyElement {
         let running = self
             .model
             .tasks
@@ -460,100 +500,9 @@ impl Victor {
             .bg(rgb(WHITE))
             .flex()
             .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .child(div().size(px(5.)).rounded_full().bg(rgb(ACCENT)))
-                    .child(text(format!("{running} 个任务处理中"), 10., MUTED))
-                    .child(text("·", 10., MUTED))
-                    .child(text(
-                        if self.model.is_prototype() {
-                            "yt-dlp + FFmpeg"
-                        } else {
-                            "下载引擎尚未接入"
-                        },
-                        10.,
-                        MUTED,
-                    )),
-            )
-            .when(self.model.is_prototype(), |e| {
-                e.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(14.))
-                        .child(text("演示模式 · 所有数据仅保存在内存", 10., MUTED))
-                        .child(
-                            Button::new("demo-toggle")
-                                .accessibility_label("演示场景")
-                                .cursor_pointer()
-                                .flex()
-                                .items_center()
-                                .gap(px(5.))
-                                .child(icon("terminal", 13., ACCENT))
-                                .child(text("演示场景", 10., ACCENT))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.demo_menu = !this.demo_menu;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-            })
-            .into_any_element()
-    }
-    fn demo_panel(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut panel = div()
-            .occlude()
-            .absolute()
-            .right(px(24.))
-            .bottom(px(54.))
-            .w(px(250.))
-            .bg(rgb(WHITE))
-            .border_1()
-            .border_color(rgb(LINE))
-            .rounded(px(12.))
-            .shadow_lg()
-            .p(px(16.))
-            .child(text("演示控制台", 14., INK).font_weight(FontWeight::SEMIBOLD))
-            .child(
-                text("切换场景会重置任务样例", 10., MUTED)
-                    .mt(px(6.))
-                    .mb(px(12.)),
-            );
-        for (i, s) in Scenario::ALL.into_iter().enumerate() {
-            panel = panel.child(
-                button(
-                    format!("scenario-{i}"),
-                    s.label(),
-                    None,
-                    self.model.scenario() == Some(s),
-                )
-                .w_full()
-                .mb(px(7.))
-                .on_click(cx.listener(move |this, _, w, cx| this.scenario(s, w, cx))),
-            );
-        }
-        panel
-            .child(
-                button(
-                    "simulation",
-                    if self.model.simulation {
-                        "冻结模拟进度"
-                    } else {
-                        "启动模拟进度"
-                    },
-                    Some("clock"),
-                    false,
-                )
-                .w_full()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.model.simulation = !this.model.simulation;
-                    cx.notify();
-                })),
-            )
+            .gap(px(7.))
+            .child(div().size(px(5.)).rounded_full().bg(rgb(ACCENT)))
+            .child(text(format!("{running} 个任务处理中"), 10., MUTED))
             .into_any_element()
     }
     fn confirmation(&self, id: u64, action: TaskAction, cx: &mut Context<Self>) -> AnyElement {
@@ -652,7 +601,6 @@ impl Render for Victor {
                         this.confirm = None;
                     } else {
                         this.selected = None;
-                        this.demo_menu = false;
                         this.folder_picker = false;
                     }
                     cx.notify();
@@ -678,6 +626,7 @@ impl Render for Victor {
                             .flex_1()
                             .min_h(px(0.))
                             .id("main-scroll")
+                            .track_scroll(&self.scroll)
                             .overflow_y_scroll()
                             .px(px(32.))
                             .pt(px(32.))
@@ -685,14 +634,13 @@ impl Render for Victor {
                             .child(self.header(cx))
                             .child(page),
                     )
-                    .child(self.footer(cx)),
+                    .child(self.footer()),
             )
             .when_some(
                 self.selected
                     .and_then(|id| self.model.tasks.iter().find(|t| t.id == id).cloned()),
                 |e, t| e.child(self.detail(&t, cx)),
             )
-            .when(self.demo_menu, |e| e.child(self.demo_panel(cx)))
             .when_some(self.toast.clone(), |e, message| {
                 e.child(
                     div()

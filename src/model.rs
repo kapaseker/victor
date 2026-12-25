@@ -126,6 +126,7 @@ pub struct Download {
     pub status: Status,
     pub art: usize,
     pub logs: Vec<String>,
+    pub failure: Option<&'static str>,
     merge_ticks: u8,
 }
 impl Download {
@@ -174,24 +175,74 @@ impl Default for Settings {
 pub enum Scenario {
     Normal,
     Empty,
-    ParseError,
+    Library,
+    LongList,
+    Search,
+    NoMatch,
+    Queue,
+    Paused,
+    Finishing,
+    Merging,
+    Completed,
+    Cancelled,
     DownloadError,
+    New,
+    Example,
+    Invalid,
+    Parsing,
+    ParseError,
+    Ready,
+    Audio,
+    Folder,
+    ActiveDetail,
+    PausedDetail,
+    AudioDetail,
+    DoneDetail,
+    FailedDetail,
+    CancelConfirm,
+    RemoveConfirm,
+    Preferences,
+    Music,
+    Parallel,
+    MissingPath,
 }
+
 impl Scenario {
-    pub const ALL: [Self; 4] = [
-        Self::Normal,
-        Self::Empty,
-        Self::ParseError,
-        Self::DownloadError,
+    #[cfg(any(target_family = "wasm", test))]
+    pub const ALL: &'static [(Self, &'static str, &'static str)] = &[
+        (Self::Normal, "任务列表", "正常数据"),
+        (Self::Empty, "任务列表", "空列表"),
+        (Self::Library, "任务列表", "影音收藏"),
+        (Self::LongList, "任务列表", "长列表"),
+        (Self::Search, "任务列表", "搜索命中"),
+        (Self::NoMatch, "任务列表", "搜索无结果"),
+        (Self::Queue, "下载队列", "排队等待"),
+        (Self::Paused, "下载队列", "全部暂停"),
+        (Self::Finishing, "下载队列", "即将完成"),
+        (Self::Merging, "下载队列", "合并中"),
+        (Self::Completed, "下载队列", "全部完成"),
+        (Self::Cancelled, "下载队列", "已取消"),
+        (Self::DownloadError, "下载队列", "下载失败"),
+        (Self::New, "新建下载", "待粘贴"),
+        (Self::Example, "新建下载", "已填链接"),
+        (Self::Invalid, "新建下载", "无效链接"),
+        (Self::Parsing, "新建下载", "解析中"),
+        (Self::ParseError, "新建下载", "解析失败"),
+        (Self::Ready, "新建下载", "选择画质"),
+        (Self::Audio, "新建下载", "仅音频"),
+        (Self::Folder, "新建下载", "选择目录"),
+        (Self::ActiveDetail, "任务详情", "下载中"),
+        (Self::PausedDetail, "任务详情", "已暂停"),
+        (Self::AudioDetail, "任务详情", "音频文件"),
+        (Self::DoneDetail, "任务详情", "已完成"),
+        (Self::FailedDetail, "任务详情", "失败日志"),
+        (Self::CancelConfirm, "操作确认", "取消下载"),
+        (Self::RemoveConfirm, "操作确认", "移除记录"),
+        (Self::Preferences, "偏好设置", "当前设置"),
+        (Self::Music, "偏好设置", "音频优先"),
+        (Self::Parallel, "偏好设置", "四路并发"),
+        (Self::MissingPath, "偏好设置", "目录为空"),
     ];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Normal => "正常数据",
-            Self::Empty => "空列表",
-            Self::ParseError => "解析失败",
-            Self::DownloadError => "下载失败",
-        }
-    }
 }
 
 pub struct Model {
@@ -245,6 +296,7 @@ impl Model {
         self.scenario.is_some()
     }
 
+    #[cfg(any(target_family = "wasm", test))]
     pub(crate) fn reset(&mut self, scenario: Scenario) {
         if !self.is_prototype() {
             return;
@@ -347,6 +399,7 @@ impl Model {
                 progress,
                 status,
                 art,
+                failure: (status == Status::Failed).then_some("网络连接中断，请重试"),
                 logs: vec![
                     "[演示] 视频信息解析完成".into(),
                     if status == Status::Failed {
@@ -358,8 +411,83 @@ impl Model {
                 merge_ticks: 0,
             });
         }
-        if scenario == Scenario::DownloadError {
-            self.tasks.retain(|t| t.status == Status::Failed);
+        use Scenario::*;
+        match scenario {
+            Library | LongList => {
+                if scenario == Library {
+                    self.tasks.clear();
+                }
+                let series = [
+                    ("城市声音档案", "听见街巷", "07:42", Quality::Audio, 18.),
+                    ("荒野摄影手记", "光影研究所", "43:26", Quality::Best, 2480.),
+                    ("厨房里的科学", "慢食日记", "13:09", Quality::Hd, 185.),
+                    (
+                        "开源项目实战",
+                        "Code & Coffee",
+                        "58:40",
+                        Quality::FullHd,
+                        964.,
+                    ),
+                ];
+                for episode in 1..=if scenario == Library { 2 } else { 10 } {
+                    for (i, (name, author, duration, quality, size)) in series.iter().enumerate() {
+                        let id = self.next_id;
+                        self.next_id += 1;
+                        self.tasks.push(Download {
+                            id,
+                            title: format!("{name} · 第 {episode:02} 集"),
+                            author: author.to_string(),
+                            source: if i % 2 == 0 { "Bilibili" } else { "YouTube" }.into(),
+                            url: format!("https://example.com/watch?v=victor-{id}"),
+                            duration: duration.to_string(),
+                            quality: *quality,
+                            directory: format!("{}/{name}", self.settings.directory),
+                            total_mb: size + episode as f32,
+                            progress: 1.,
+                            status: Status::Completed,
+                            art: (id % 6) as usize,
+                            failure: None,
+                            logs: vec!["[演示] 媒体文件已就绪".into()],
+                            merge_ticks: 0,
+                        });
+                    }
+                }
+            }
+            Queue | Paused | Finishing | Merging | Completed | Cancelled | DownloadError
+            | AudioDetail => {
+                if scenario == AudioDetail {
+                    self.tasks.retain(|t| t.quality == Quality::Audio);
+                }
+                if matches!(scenario, Finishing | Merging) {
+                    self.tasks.truncate(1);
+                }
+                if scenario == DownloadError {
+                    self.tasks.truncate(3);
+                }
+                for (i, task) in self.tasks.iter_mut().enumerate() {
+                    let partial = 0.12 + i as f32 * 0.11;
+                    (task.status, task.progress) = match scenario {
+                        Queue if i < self.settings.concurrency => (Status::Downloading, partial),
+                        Queue => (Status::Queued, 0.),
+                        Paused => (Status::Paused, partial),
+                        Finishing => (Status::Downloading, 0.975),
+                        Merging => (Status::Merging, 1.),
+                        Completed | AudioDetail => (Status::Completed, 1.),
+                        Cancelled => (Status::Cancelled, partial),
+                        DownloadError => (Status::Failed, partial),
+                        _ => unreachable!(),
+                    };
+                    task.logs.truncate(1);
+                    let message = if scenario == DownloadError {
+                        ["网络连接中断，请重试", "磁盘空间不足", "无法写入保存目录"][i]
+                    } else {
+                        task.status.label()
+                    };
+                    task.failure = (task.status == Status::Failed).then_some(message);
+                    task.logs.push(format!("[演示] {message}"));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -393,6 +521,7 @@ impl Model {
                 progress: 0.,
                 status: Status::Queued,
                 art: 0,
+                failure: None,
                 logs: vec![
                     "[演示] 已解析链接并选择格式".into(),
                     "[演示] 已加入下载队列".into(),
@@ -425,6 +554,7 @@ impl Model {
             Action::Retry => {
                 task.progress = 0.;
                 task.merge_ticks = 0;
+                task.failure = None;
                 Status::Queued
             }
             Action::Remove => unreachable!(),

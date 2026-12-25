@@ -45,7 +45,7 @@ fn task_actions_and_navigation_are_wired(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).model.tasks[0].status, Status::Queued);
         w.click("task-1-Cancel", cx);
         assert!(view.read(cx).confirm.is_some());
-        w.click("nav-新建下载", cx);
+        w.click("nav-开始", cx);
         assert!(view.read(cx).page == Page::Tasks);
         w.click("confirm-dismiss", cx);
         assert_eq!(view.read(cx).model.tasks[0].status, Status::Queued);
@@ -54,8 +54,10 @@ fn task_actions_and_navigation_are_wired(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).model.tasks[0].status, Status::Cancelled);
         w.click("task-1-Retry", cx);
         assert_eq!(view.read(cx).model.tasks[0].status, Status::Queued);
-        w.click("nav-新建下载", cx);
+        w.click("nav-开始", cx);
         assert!(view.read(cx).page == Page::New);
+        w.render_frame(cx);
+        assert!(w.try_find("example-url").is_none());
         w.click("video-url", cx);
         w.input("https://example.com/watch?v=test", cx);
         assert_eq!(
@@ -86,13 +88,13 @@ fn settings_apply_to_new_tasks_and_error_scenario_is_recoverable(cx: &mut TestAp
     let (handle, view) = open(cx, true);
     cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
-        w.click("nav-偏好设置", cx);
+        w.click("nav-偏好", cx);
         w.click("default-quality-2", cx);
         w.click("concurrency-1", cx);
         w.click("save-settings", cx);
         assert_eq!(view.read(cx).model.settings.quality, Quality::Hd);
         assert_eq!(view.read(cx).model.settings.concurrency, 1);
-        w.click("nav-新建下载", cx);
+        w.click("nav-开始", cx);
         assert_eq!(view.read(cx).quality, Quality::Hd);
         view.update(cx, |v, cx| v.scenario(Scenario::ParseError, w, cx));
         w.render_frame(cx);
@@ -138,6 +140,66 @@ fn app_starts_empty_and_cannot_simulate_downloads(cx: &mut TestAppContext) {
             );
             assert!(v.model.tasks.is_empty());
         });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn preview_presets_open_directly_and_clear_previous_state(cx: &mut TestAppContext) {
+    let (handle, view) = open(cx, true);
+    cx.update_window(handle, |_, w, cx| {
+        for &(scenario, _, _) in Scenario::ALL {
+            view.update(cx, |v, cx| v.scenario(scenario, w, cx));
+            w.render_frame(cx);
+            let v = view.read(cx);
+            assert_eq!(v.model.scenario(), Some(scenario));
+            assert_eq!(v.folder_picker, scenario == Scenario::Folder);
+            assert_eq!(
+                v.confirm.is_some(),
+                matches!(scenario, Scenario::CancelConfirm | Scenario::RemoveConfirm)
+            );
+            assert_eq!(
+                v.selected.is_some(),
+                matches!(
+                    scenario,
+                    Scenario::ActiveDetail
+                        | Scenario::PausedDetail
+                        | Scenario::AudioDetail
+                        | Scenario::DoneDetail
+                        | Scenario::FailedDetail
+                )
+            );
+            match scenario {
+                Scenario::LongList => assert_eq!(v.model.tasks.len(), 47),
+                Scenario::DownloadError => {
+                    assert!(v.model.tasks.iter().all(|t| t.failure.is_some()))
+                }
+                Scenario::Invalid | Scenario::ParseError => {
+                    assert!(matches!(v.parse, ParseState::Error(_)))
+                }
+                Scenario::Parsing => assert_eq!(v.parse, ParseState::Loading),
+                Scenario::Audio => {
+                    assert_eq!(v.parse, ParseState::Ready);
+                    assert_eq!(v.quality, Quality::Audio);
+                }
+                Scenario::Parallel => {
+                    assert_eq!(v.settings_concurrency, 4);
+                    assert_eq!(v.model.settings.concurrency, 2);
+                }
+                _ => {}
+            }
+        }
+        view.update(cx, |v, cx| v.scenario(Scenario::Normal, w, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    cx.update_window(handle, |_, _, cx| {
+        let v = view.read(cx);
+        assert_eq!(v.parse, ParseState::Idle);
+        assert!(v.toast.is_none());
+        assert!(v.page == Page::Tasks);
     })
     .unwrap();
 }
