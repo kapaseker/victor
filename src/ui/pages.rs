@@ -50,7 +50,6 @@ impl Victor {
             stats = stats.child(
                 panel()
                     .flex_1()
-                    .px(px(20.))
                     .py(px(18.))
                     .child(
                         div()
@@ -84,13 +83,17 @@ impl Victor {
             tabs = tabs.child(
                 Button::new(format!("filter-{i}"))
                     .accessibility_label(filter.label())
-                    .h(px(42.))
+                    .h(px(34.))
+                    .px(px(10.))
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .border_b_2()
-                    .border_color(rgb(if selected { ACCENT } else { WHITE }))
+                    .rounded(px(4.))
+                    .bg(rgb(if selected { TINT } else { PAPER }))
+                    .when(selected, |e| e.shadow_xs())
                     .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(if selected { TINT_DEEP } else { WASH })))
+                    .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
                     .child(
                         text(filter.label(), 12., if selected { ACCENT } else { MUTED })
                             .font_weight(if selected {
@@ -99,13 +102,11 @@ impl Victor {
                                 FontWeight::NORMAL
                             }),
                     )
-                    .child(
-                        text(count.to_string(), 9., if selected { ACCENT } else { MUTED })
-                            .px(px(5.))
-                            .py(px(2.))
-                            .rounded(px(4.))
-                            .bg(rgb(if selected { TINT } else { BG })),
-                    )
+                    .child(text(
+                        count.to_string(),
+                        9.,
+                        if selected { ACCENT } else { MUTED },
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.filter = filter;
                         cx.notify();
@@ -145,18 +146,16 @@ impl Victor {
                             .gap(px(12.))
                             .child(tabs)
                             .child(
-                                input_field("search-tasks", &self.search, Some("search"))
+                                input_field("search-tasks", &self.search, Some("search"), cx)
                                     .w(px(220.))
                                     .h(px(32.)),
                             ),
                     )
-                    .child(div().h(px(1.)).bg(rgb(LINE)))
                     .when(!tasks.is_empty(), |e| {
                         e.child(
                             div()
                                 .px(px(22.))
                                 .py(px(11.))
-                                .bg(rgb(0xfafcfc))
                                 .flex()
                                 .items_center()
                                 .child(text("视频 / 媒体信息", 10., MUTED).flex_1())
@@ -174,24 +173,15 @@ impl Victor {
                                 .flex_col()
                                 .items_center()
                                 .justify_center()
-                                .child(
-                                    div()
-                                        .size(px(60.))
-                                        .bg(rgb(TINT))
-                                        .rounded(px(18.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(icon(
-                                            if query.is_empty() {
-                                                "download"
-                                            } else {
-                                                "search"
-                                            },
-                                            27.,
-                                            ACCENT,
-                                        )),
-                                )
+                                .child(icon(
+                                    if query.is_empty() {
+                                        "download"
+                                    } else {
+                                        "search"
+                                    },
+                                    27.,
+                                    ACCENT,
+                                ))
                                 .child(
                                     text(
                                         if query.is_empty() {
@@ -292,19 +282,17 @@ impl Victor {
             .id(format!("task-{id}"))
             .px(px(22.))
             .py(px(17.))
-            .border_t_1()
-            .border_color(rgb(LINE))
+            .rounded(px(4.))
             .flex()
             .items_center()
             .gap(px(16.))
             .cursor_pointer()
-            .hover(|s| s.bg(rgb(0xfafcfc)))
+            .hover(|s| s.bg(rgb(WASH)))
             .child(
                 div()
                     .relative()
                     .w(px(108.))
                     .h(px(65.))
-                    .rounded(px(7.))
                     .overflow_hidden()
                     .flex_shrink_0()
                     .child(
@@ -319,7 +307,6 @@ impl Victor {
                             .right(px(5.))
                             .px(px(4.))
                             .py(px(2.))
-                            .rounded(px(3.))
                             .bg(rgba(0x142d3cbb)),
                     ),
             )
@@ -354,7 +341,7 @@ impl Victor {
                             .flex()
                             .gap(px(7.))
                             .items_center()
-                            .child(pill(task.quality.label(), MUTED, BG))
+                            .child(pill(task.quality.label(), MUTED))
                             .child(text(task.size_label(), 9., MUTED)),
                     ),
             )
@@ -399,14 +386,11 @@ impl Victor {
         let prototype = self.model.is_prototype();
         let ready = self.parse == ParseState::Ready;
         let loading = self.parse == ParseState::Loading;
-        let mut steps = div().flex().items_center().gap(px(12.)).mb(px(14.));
+        let mut steps = div().flex().items_center().gap(px(18.)).mb(px(14.));
         for (i, label) in ["粘贴链接", "选择下载内容", "加入收藏"]
             .into_iter()
             .enumerate()
         {
-            if i > 0 {
-                steps = steps.child(div().w(px(44.)).h(px(1.)).bg(rgb(LINE)));
-            }
             let active = i == 0 || ready && i == 1;
             steps = steps.child(
                 div()
@@ -417,7 +401,7 @@ impl Victor {
                         text((i + 1).to_string(), 10., if active { WHITE } else { MUTED })
                             .size(px(22.))
                             .rounded_full()
-                            .bg(rgb(if active { ACCENT } else { LINE }))
+                            .bg(rgb(if active { ACCENT } else { WASH }))
                             .flex()
                             .items_center()
                             .justify_center(),
@@ -426,15 +410,13 @@ impl Victor {
             );
         }
         let mut content = div().child(steps).child(
-            panel()
-                .px(px(24.))
-                .py(px(16.))
+            div()
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(input_field("video-url", &self.url, Some("link")).flex_1())
+                        .child(input_field("video-url", &self.url, Some("link"), cx).flex_1())
                         .child(
                             button(
                                 "parse-link",
@@ -462,7 +444,7 @@ impl Victor {
                             .mt(px(12.))
                             .p(px(12.))
                             .bg(rgb(TINT))
-                            .rounded(px(7.))
+                            .rounded(px(4.))
                             .flex()
                             .gap(px(10.))
                             .items_center()
@@ -481,7 +463,7 @@ impl Victor {
                                 .mt(px(12.))
                                 .p(px(12.))
                                 .bg(rgb(0xfdf1ee))
-                                .rounded(px(7.))
+                                .rounded(px(4.))
                                 .flex()
                                 .gap(px(10.))
                                 .items_start()
@@ -502,15 +484,18 @@ impl Victor {
                         .line_height(relative(1.4))
                         .flex_1()
                         .p(px(12.))
-                        .border_1()
-                        .border_color(rgb(if self.quality == quality {
-                            ACCENT
-                        } else {
-                            LINE
-                        }))
-                        .bg(rgb(if self.quality == quality { TINT } else { WHITE }))
-                        .rounded(px(8.))
+                        .rounded(px(4.))
+                        .bg(rgb(if self.quality == quality { TINT } else { PAPER }))
+                        .when(self.quality == quality, |e| e.shadow_xs())
                         .cursor_pointer()
+                        .hover(move |s| {
+                            s.bg(rgb(if self.quality == quality {
+                                TINT_DEEP
+                            } else {
+                                WASH
+                            }))
+                        })
+                        .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
                         .child(
                             div()
                                 .w_full()
@@ -545,20 +530,18 @@ impl Victor {
                 );
             }
             content = content.child(
-                panel()
-                    .mt(px(12.))
-                    .px(px(24.))
-                    .py(px(16.))
+                div()
+                    .mt(px(24.))
                     .child(
                         div()
                             .flex()
                             .gap(px(18.))
                             .items_center()
-                            .child(img("art/0.png").w(px(154.)).h(px(87.)).rounded(px(8.)))
+                            .child(img("art/0.png").w(px(154.)).h(px(87.)))
                             .child(
                                 div()
                                     .flex_1()
-                                    .child(div().flex().child(pill("解析成功", ACCENT, TINT)))
+                                    .child(div().flex().child(pill("解析成功", ACCENT)))
                                     .child(
                                         text("山野之间，寻找生活的另一种节奏", 16., INK)
                                             .font_weight(FontWeight::SEMIBOLD)
@@ -570,8 +553,11 @@ impl Victor {
                                     ),
                             ),
                     )
-                    .child(div().h(px(1.)).bg(rgb(LINE)).my(px(14.)))
-                    .child(text("下载内容", 13., INK).font_weight(FontWeight::SEMIBOLD))
+                    .child(
+                        text("下载内容", 13., INK)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .mt(px(22.)),
+                    )
                     .child(formats)
                     .child(
                         text("保存到", 12., INK)
@@ -584,8 +570,13 @@ impl Victor {
                             .flex()
                             .gap(px(10.))
                             .child(
-                                input_field("download-directory", &self.directory, Some("folder"))
-                                    .flex_1(),
+                                input_field(
+                                    "download-directory",
+                                    &self.directory,
+                                    Some("folder"),
+                                    cx,
+                                )
+                                .flex_1(),
                             )
                             .child(
                                 button("choose-directory", "选择目录", None, false)
@@ -643,14 +634,14 @@ impl Victor {
         let mut qualities = div().flex().gap(px(8.)).mt(px(12.));
         for (i, quality) in Quality::ALL.into_iter().enumerate() {
             qualities = qualities.child(
-                button(
+                toggle(
                     format!("default-quality-{i}"),
                     quality.label(),
-                    None,
                     self.settings_quality == quality,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.settings_quality = quality;
+                    this.model.settings.quality = quality;
                     cx.notify();
                 })),
             );
@@ -658,21 +649,21 @@ impl Victor {
         let mut concurrency = div().flex().gap(px(8.));
         for number in 1..=4 {
             concurrency = concurrency.child(
-                button(
+                toggle(
                     format!("concurrency-{number}"),
                     number.to_string(),
-                    None,
                     self.settings_concurrency == number,
                 )
                 .w(px(42.))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.settings_concurrency = number;
+                    this.model.settings.concurrency = number;
                     cx.notify();
                 })),
             );
         }
         let prototype = self.model.is_prototype();
-        let mut tools = panel().p(px(24.)).mt(px(20.)).child(section_title(
+        let mut tools = panel().mt(px(32.)).child(section_title(
             "terminal",
             "下载引擎",
             if prototype {
@@ -688,26 +679,14 @@ impl Victor {
             tools = tools.child(
                 div()
                     .mt(px(20.))
-                    .pt(px(18.))
-                    .border_t_1()
-                    .border_color(rgb(LINE))
                     .flex()
                     .items_center()
                     .gap(px(14.))
-                    .child(
-                        div()
-                            .size(px(40.))
-                            .bg(rgb(BG))
-                            .rounded(px(9.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon(
-                                if name == "yt-dlp" { "download" } else { "film" },
-                                19.,
-                                ACCENT,
-                            )),
-                    )
+                    .child(icon(
+                        if name == "yt-dlp" { "download" } else { "film" },
+                        19.,
+                        ACCENT,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -716,15 +695,14 @@ impl Victor {
                     )
                     .when(prototype, |e| {
                         e.child(text(version, 11., MUTED))
-                            .child(pill("就绪", ACCENT, TINT))
+                            .child(pill("就绪", ACCENT))
                     })
-                    .when(!prototype, |e| e.child(pill("未接入", MUTED, BG))),
+                    .when(!prototype, |e| e.child(pill("未接入", MUTED))),
             );
         }
         div()
             .child(
                 panel()
-                    .p(px(24.))
                     .child(section_title(
                         "folder",
                         "下载偏好",
@@ -740,6 +718,7 @@ impl Victor {
                             "settings-directory",
                             &self.settings_directory,
                             Some("folder"),
+                            cx,
                         )
                         .mt(px(10.)),
                     )
@@ -752,9 +731,6 @@ impl Victor {
                     .child(
                         div()
                             .mt(px(24.))
-                            .pt(px(22.))
-                            .border_t_1()
-                            .border_color(rgb(LINE))
                             .flex()
                             .justify_between()
                             .items_center()
@@ -769,51 +745,9 @@ impl Victor {
                                     ),
                             )
                             .child(concurrency),
-                    )
-                    .child(
-                        div()
-                            .mt(px(24.))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(text("设置仅在本次运行中生效", 10., MUTED))
-                            .child(
-                                button("save-settings", "保存设置", Some("check"), true).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        let path = this
-                                            .settings_directory
-                                            .read(cx)
-                                            .value()
-                                            .trim()
-                                            .to_string();
-                                        if path.is_empty() {
-                                            this.toast = Some("默认保存目录不能为空".into());
-                                        } else {
-                                            this.model.settings = Settings {
-                                                directory: path,
-                                                quality: this.settings_quality,
-                                                concurrency: this.settings_concurrency,
-                                            };
-                                            this.toast =
-                                                Some("下载偏好已保存，新任务将使用这些设置".into());
-                                        }
-                                        cx.notify();
-                                    }),
-                                ),
-                            ),
                     ),
             )
             .child(tools)
-            .child(
-                div()
-                    .mt(px(20.))
-                    .px(px(4.))
-                    .flex()
-                    .gap(px(8.))
-                    .items_center()
-                    .child(icon("info", 13., MUTED))
-                    .child(text("Victor 0.1 · GPUI", 10., MUTED)),
-            )
             .into_any_element()
     }
 
@@ -846,8 +780,8 @@ impl Victor {
         let mut logs = div()
             .mt(px(12.))
             .p(px(14.))
-            .bg(rgb(BG))
-            .rounded(px(8.))
+            .bg(rgb(WASH))
+            .rounded(px(4.))
             .flex()
             .flex_col()
             .gap(px(10.));
@@ -888,9 +822,7 @@ impl Victor {
                     .w(px(410.))
                     .h_full()
                     .flex_shrink_0()
-                    .bg(rgb(WHITE))
-                    .border_l_1()
-                    .border_color(rgb(LINE))
+                    .bg(rgb(PAPER))
                     .flex()
                     .flex_col()
                     .shadow_lg()
@@ -898,8 +830,6 @@ impl Victor {
                         div()
                             .px(px(26.))
                             .py(px(20.))
-                            .border_b_1()
-                            .border_color(rgb(LINE))
                             .flex()
                             .items_center()
                             .justify_between()
@@ -922,8 +852,7 @@ impl Victor {
                                 img(format!("art/{}.png", task.art))
                                     .w_full()
                                     .h(px(170.))
-                                    .object_fit(ObjectFit::Cover)
-                                    .rounded(px(9.)),
+                                    .object_fit(ObjectFit::Cover),
                             )
                             .child(
                                 text(task.title.clone(), 17., INK)
@@ -936,7 +865,7 @@ impl Victor {
                                     .mt(px(16.))
                                     .flex()
                                     .justify_between()
-                                    .child(pill(task.status.label(), color, BG))
+                                    .child(pill(task.status.label(), color))
                                     .child(text(
                                         format!("{:.0}%", task.progress * 100.),
                                         12.,
@@ -963,16 +892,7 @@ fn section_title(symbol: &'static str, title: &'static str, description: &'stati
         .flex()
         .items_start()
         .gap(px(12.))
-        .child(
-            div()
-                .size(px(34.))
-                .bg(rgb(TINT))
-                .rounded(px(9.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon(symbol, 17., ACCENT)),
-        )
+        .child(div().mt(px(2.)).child(icon(symbol, 17., ACCENT)))
         .child(
             div()
                 .flex_1()

@@ -10,13 +10,14 @@ use gpui_kit::{
 };
 use std::{borrow::Cow, time::Duration};
 
-const BG: u32 = 0xf5f7f8;
+const PAPER: u32 = 0xf6f3ec;
+const WASH: u32 = 0xefeadf;
 const WHITE: u32 = 0xffffff;
-const INK: u32 = 0x203239;
-const MUTED: u32 = 0x7a898f;
-const LINE: u32 = 0xe6ecee;
+const INK: u32 = 0x23201b;
+const MUTED: u32 = 0x857f73;
 const ACCENT: u32 = 0x168879;
-const TINT: u32 = 0xe9f5f1;
+const TINT: u32 = 0xe1eee8;
+const TINT_DEEP: u32 = 0xd6e8e0;
 const RED: u32 = 0xc15b51;
 
 pub struct Assets;
@@ -188,6 +189,12 @@ impl Victor {
         }
     }
     fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Settings && page != Page::Settings {
+            let value = self.settings_directory.read(cx).value().trim().to_string();
+            if !value.is_empty() {
+                self.model.settings.directory = value;
+            }
+        }
         if page == Page::New && self.page != page {
             self.quality = self.model.settings.quality;
             let value = self.model.settings.directory.clone();
@@ -347,10 +354,15 @@ impl Victor {
                 match scenario {
                     Music => {
                         self.settings_quality = Quality::Audio;
+                        self.model.settings.quality = Quality::Audio;
+                        self.model.settings.directory = "~/Music".into();
                         self.settings_directory
                             .update(cx, |s, cx| s.set_value("~/Music", window, cx));
                     }
-                    Parallel => self.settings_concurrency = 4,
+                    Parallel => {
+                        self.settings_concurrency = 4;
+                        self.model.settings.concurrency = 4;
+                    }
                     MissingPath => {
                         self.settings_directory
                             .update(cx, |s, cx| s.set_value("", window, cx));
@@ -405,10 +417,12 @@ impl Victor {
                     .gap(px(12.))
                     .px(px(14.))
                     .py(px(13.))
-                    .rounded(px(9.))
-                    .bg(rgb(if selected { TINT } else { WHITE }))
+                    .rounded(px(4.))
+                    .bg(rgb(if selected { TINT } else { PAPER }))
+                    .when(selected, |e| e.shadow_xs())
                     .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(if selected { 0xdff0e9 } else { BG })))
+                    .hover(move |s| s.bg(rgb(if selected { TINT_DEEP } else { WASH })))
+                    .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
                     .child(icon(symbol, 19., if selected { ACCENT } else { MUTED }))
                     .child(
                         text(title, 13., if selected { ACCENT } else { INK })
@@ -425,9 +439,7 @@ impl Victor {
             .w(px(222.))
             .h_full()
             .flex_shrink_0()
-            .bg(rgb(WHITE))
-            .border_r_1()
-            .border_color(rgb(LINE))
+            .bg(rgb(PAPER))
             .px(px(20.))
             .pt(px(34.))
             .pb(px(20.))
@@ -443,7 +455,7 @@ impl Victor {
                         div()
                             .size(px(36.))
                             .bg(rgb(ACCENT))
-                            .rounded(px(11.))
+                            .rounded(px(4.))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -456,13 +468,19 @@ impl Victor {
                     ),
             )
             .child(nav)
+            .child(
+                div()
+                    .mt(px(16.))
+                    .px(px(8.))
+                    .child(text("Victor 0.1 · GPUI", 10., MUTED)),
+            )
             .into_any_element()
     }
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (title, subtitle) = match self.page {
-            Page::Tasks => ("下载管理", None),
-            Page::New => ("新建下载", None),
-            Page::Settings => ("偏好设置", Some("安排好每次下载的小细节。")),
+        let title = match self.page {
+            Page::Tasks => "下载管理",
+            Page::New => "新建下载",
+            Page::Settings => "偏好设置",
         };
         div()
             .flex()
@@ -470,13 +488,7 @@ impl Victor {
             .justify_between()
             .mb(px(if self.page == Page::New { 12. } else { 26. }))
             .gap(px(16.))
-            .child(
-                div()
-                    .child(text(title, 26., INK).font_weight(FontWeight::BOLD))
-                    .when_some(subtitle, |e, subtitle| {
-                        e.child(text(subtitle, 12., MUTED).mt(px(8.)))
-                    }),
-            )
+            .child(text(title, 26., INK).font_weight(FontWeight::BOLD))
             .when(self.page == Page::Tasks, |e| {
                 e.child(
                     button("new-download", "新建下载", Some("plus"), true)
@@ -495,9 +507,7 @@ impl Victor {
         div()
             .h(px(42.))
             .px(px(28.))
-            .border_t_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(WHITE))
+            .bg(rgb(PAPER))
             .flex()
             .items_center()
             .gap(px(7.))
@@ -524,8 +534,7 @@ impl Victor {
             .child(
                 div()
                     .w(px(420.))
-                    .bg(rgb(WHITE))
-                    .rounded(px(16.))
+                    .bg(rgb(PAPER))
                     .p(px(28.))
                     .shadow_lg()
                     .child(
@@ -563,14 +572,14 @@ impl Victor {
                                     .accessibility_label(action.label())
                                     .h(px(38.))
                                     .px(px(15.))
-                                    .rounded(px(7.))
+                                    .rounded(px(4.))
                                     .text_size(px(12.))
                                     .text_color(rgb(WHITE))
                                     .cursor_pointer()
-                                    .border_1()
                                     .bg(rgb(RED))
-                                    .border_color(rgb(RED))
+                                    .shadow_xs()
                                     .hover(|s| s.bg(rgb(0xac4c45)))
+                                    .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
                                     .child(action.label())
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.model.act(id, action);
@@ -612,7 +621,7 @@ impl Render for Victor {
             .font_family("DejaVu Sans")
             .text_size(px(13.))
             .text_color(rgb(INK))
-            .bg(rgb(BG))
+            .bg(rgb(PAPER))
             .child(self.sidebar(cx))
             .child(
                 div()
@@ -651,7 +660,7 @@ impl Render for Victor {
                         .px(px(18.))
                         .py(px(13.))
                         .bg(rgb(INK))
-                        .rounded(px(10.))
+                        .rounded(px(4.))
                         .shadow_lg()
                         .flex()
                         .items_center()
@@ -698,16 +707,38 @@ fn button(
         .items_center()
         .justify_center()
         .gap(px(7.))
-        .rounded(px(7.))
-        .border_1()
-        .border_color(rgb(if primary { ACCENT } else { LINE }))
-        .bg(rgb(if primary { ACCENT } else { WHITE }))
+        .rounded(px(4.))
+        .bg(rgb(if primary { ACCENT } else { PAPER }))
+        .when(primary, |e| e.shadow_xs())
         .text_color(rgb(if primary { WHITE } else { INK }))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .hover(move |s| s.bg(rgb(if primary { 0x10776b } else { 0xf0f5f4 })))
+        .hover(move |s| s.bg(rgb(if primary { 0x10776b } else { WASH })))
+        .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
         .children(symbol.map(|name| icon(name, 15., if primary { WHITE } else { MUTED })))
+        .child(label)
+}
+fn toggle(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool) -> Button {
+    let label = label.into();
+    Button::new(id)
+        .accessibility_label(label.clone())
+        .selected(selected)
+        .h(px(38.))
+        .px(px(15.))
+        .rounded(px(4.))
+        .bg(rgb(if selected { TINT } else { PAPER }))
+        .when(selected, |e| e.shadow_xs())
+        .text_size(px(12.))
+        .text_color(rgb(if selected { ACCENT } else { INK }))
+        .font_weight(if selected {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .cursor_pointer()
+        .hover(move |s| s.bg(rgb(if selected { TINT_DEEP } else { WASH })))
+        .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
         .child(label)
 }
 fn icon_button(id: impl Into<ElementId>, symbol: &'static str) -> Button {
@@ -722,19 +753,22 @@ fn icon_button(id: impl Into<ElementId>, symbol: &'static str) -> Button {
     Button::new(id)
         .accessibility_label(label)
         .size(px(30.))
-        .rounded(px(6.))
+        .rounded(px(4.))
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(TINT)))
+        .hover(|s| s.bg(rgb(WASH)))
+        .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
         .child(icon(symbol, 15., MUTED))
 }
 fn input_field(
     id: &'static str,
     state: &Entity<InputState>,
     symbol: Option<&'static str>,
+    cx: &App,
 ) -> gpui_kit::base::ObservedElement<Stateful<Div>> {
+    let focus = state.read(cx).focus_handle(cx);
     div()
         .id(id)
         .flex()
@@ -743,27 +777,19 @@ fn input_field(
         .min_w(px(0.))
         .h(px(44.))
         .px(px(12.))
-        .bg(rgb(WHITE))
-        .border_1()
-        .border_color(rgb(LINE))
-        .rounded(px(7.))
+        .bg(rgb(WASH))
+        .rounded(px(4.))
+        .track_focus(&focus)
+        .focus(|s| s.bg(rgb(TINT)).shadow_xs())
         .children(symbol.map(|name| icon(name, 16., MUTED)))
         .child(div().flex_1().min_w(px(0.)).child(Input::new(state)))
         .test_support()
 }
 fn panel() -> Div {
     div()
-        .bg(rgb(WHITE))
-        .border_1()
-        .border_color(rgb(LINE))
-        .rounded(px(12.))
 }
-fn pill(label: impl Into<SharedString>, color: u32, bg: u32) -> Div {
+fn pill(label: impl Into<SharedString>, color: u32) -> Div {
     text(label, 10., color)
-        .px(px(8.))
-        .py(px(4.))
-        .bg(rgb(bg))
-        .rounded(px(5.))
 }
 fn status_color(status: Status) -> u32 {
     match status {
@@ -775,16 +801,11 @@ fn status_color(status: Status) -> u32 {
     }
 }
 fn progress_bar(progress: f32, color: u32) -> Div {
-    div()
-        .w_full()
-        .h(px(4.))
-        .rounded_full()
-        .bg(rgb(0xecf0f1))
-        .child(
-            div()
-                .h_full()
-                .w(relative(progress))
-                .rounded_full()
-                .bg(rgb(color)),
-        )
+    div().w_full().h(px(4.)).rounded_full().bg(rgb(WASH)).child(
+        div()
+            .h_full()
+            .w(relative(progress))
+            .rounded_full()
+            .bg(rgb(color)),
+    )
 }

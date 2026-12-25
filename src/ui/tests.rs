@@ -91,7 +91,6 @@ fn settings_apply_to_new_tasks_and_error_scenario_is_recoverable(cx: &mut TestAp
         w.click("nav-偏好", cx);
         w.click("default-quality-2", cx);
         w.click("concurrency-1", cx);
-        w.click("save-settings", cx);
         assert_eq!(view.read(cx).model.settings.quality, Quality::Hd);
         assert_eq!(view.read(cx).model.settings.concurrency, 1);
         w.click("nav-开始", cx);
@@ -184,7 +183,7 @@ fn preview_presets_open_directly_and_clear_previous_state(cx: &mut TestAppContex
                 }
                 Scenario::Parallel => {
                     assert_eq!(v.settings_concurrency, 4);
-                    assert_eq!(v.model.settings.concurrency, 2);
+                    assert_eq!(v.model.settings.concurrency, 4);
                 }
                 _ => {}
             }
