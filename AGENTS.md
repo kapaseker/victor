@@ -14,3 +14,7 @@ See `docs/agents/triage-labels.md`.
 
 Single-context layout with `GLOSSARY.md` and `docs/adr/`.
 See `docs/agents/domain.md`.
+
+## UI validation
+
+Verify layouts and interactions in the running app or browser preview. Do not save or maintain UI screenshots unless the user explicitly requests them.

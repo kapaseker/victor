@@ -7,7 +7,7 @@
 
 第一版尚未接入 yt-dlp 和 FFmpeg，不访问视频站点，不创建媒体文件，不持久化任务和设置。
 
-[设计说明](docs/design.md) · [实机页面截图](docs/screenshots/README.md) · [验收记录](docs/validation.md)
+[设计说明](docs/design.md) · [验收记录](docs/validation.md)
 
 ## 运行 Linux 应用
 
@@ -93,7 +93,7 @@ src/web.rs         WebAssembly 入口
 src/ui/tests.rs    GPUI 控件交互测试
 web/              最小预览宿主与生成的 WASM
 assets/           原创示例缩略图、图标与授权字体
-docs/             设计说明与实际运行截图
+docs/             设计说明与验收记录
 ```
 
 工程与依赖参考 FkaTool，页面层次与基本流程参考 Ytor，视觉独立设计。字体许可保存在 `assets/fonts/`；几何缩略图与图标可以用 `python3 scripts/make-art.py` 重新生成。
